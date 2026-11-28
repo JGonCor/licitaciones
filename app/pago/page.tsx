@@ -13,10 +13,10 @@ const TEXTOS: Record<string, { t: string; d: string; c: string }> = {
 
 function Resultado() {
   const id = useSearchParams().get("id");
-  const [estado, setEstado] = useState<string>("CARGANDO");
+  const [estado, setEstado] = useState<string>(id ? "CARGANDO" : "ERROR");
 
   useEffect(() => {
-    if (!id) { setEstado("ERROR"); return; }
+    if (!id) return;
     let intentos = 0;
     const consultar = async () => {
       let r = await fetch(`https://production.wompi.co/v1/transactions/${id}`).then((x) => x.json()).catch(() => null);
