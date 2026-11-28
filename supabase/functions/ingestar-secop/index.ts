@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json, validarCron } from "./auth.ts";
 import { mapearSecop, type FilaSecop } from "../_shared/secop.ts";
+import { motivoCierre, type Proceso } from "../_shared/filtros.ts";
 
 const DATASET = "https://www.datos.gov.co/resource/p6dx-8zbt.json";
 const LOTE = 1000;
@@ -27,6 +28,25 @@ function unicos(filas: FilaSecop[]) {
   return [...vistos.values()];
 }
 
+/**
+ * Guarda solo procesos que aún reciben ofertas y borra los que ya cerraron
+ * (plan gratuito de Supabase: no se almacena lo que nunca se va a alertar).
+ */
+async function guardar(db: ReturnType<typeof adminClient>, registros: ReturnType<typeof mapearSecop>[]) {
+  const ahora = new Date();
+  const abiertos = registros.filter((r) => !motivoCierre(r as Proceso, ahora));
+  const cerrados = registros.filter((r) => motivoCierre(r as Proceso, ahora)).map((r) => r.id_del_proceso);
+  if (abiertos.length) {
+    const { error } = await db.from("procesos").upsert(abiertos, { onConflict: "id_del_proceso" });
+    if (error) throw new Error(error.message);
+  }
+  for (let i = 0; i < cerrados.length; i += 200) {
+    const { error } = await db.from("procesos").delete().in("id_del_proceso", cerrados.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+  }
+  return { guardados: abiertos.length, descartados: cerrados.length };
+}
+
 Deno.serve(async (req) => {
   const db = adminClient();
   if (!(await validarCron(req, db))) return json({ error: "no autorizado" }, 401);
@@ -35,6 +55,7 @@ Deno.serve(async (req) => {
   const desde = aFechaSoda(marca?.valor ?? new Date(Date.now() - 3 * 864e5).toISOString());
   let maxFecha = desde;
   let total = 0;
+  let descartados = 0;
 
   try {
     // 1. Procesos nuevos
@@ -46,10 +67,9 @@ Deno.serve(async (req) => {
         "$offset": String(i * LOTE),
       }));
       if (filas.length === 0) break;
-      const registros = unicos(filas);
-      const { error } = await db.from("procesos").upsert(registros, { onConflict: "id_del_proceso" });
-      if (error) return json({ error: error.message, total }, 500);
-      total += registros.length;
+      const r = await guardar(db, unicos(filas));
+      total += r.guardados;
+      descartados += r.descartados;
       const ultima = String(filas[filas.length - 1].fecha_de_publicacion_del ?? "");
       if (ultima > maxFecha) maxFecha = ultima;
       if (filas.length < LOTE) break;
@@ -74,19 +94,17 @@ Deno.serve(async (req) => {
       const lista = lote.map((id) => `'${id.replace(/'/g, "''")}'`).join(",");
       const filas = await consultar(new URLSearchParams({ "$where": `id_del_proceso in(${lista})`, "$limit": String(LOTE_REFRESCO * 2) }));
       const registros = unicos(filas);
-      if (registros.length) {
-        const { error } = await db.from("procesos").upsert(registros, { onConflict: "id_del_proceso" });
-        if (error) return json({ error: error.message, total, refrescados }, 500);
-      }
+      const r = await guardar(db, registros);
+      descartados += r.descartados;
       // Los que SECOP ya no devuelve se marcan para no reintentarlos en cada corrida
-      const devueltos = new Set(registros.map((r) => r.id_del_proceso));
+      const devueltos = new Set(registros.map((x) => x.id_del_proceso));
       const perdidos = lote.filter((id) => !devueltos.has(id));
       if (perdidos.length) {
         await db.from("procesos").update({ estado_apertura: "No disponible" }).in("id_del_proceso", perdidos).is("estado_apertura", null);
       }
-      refrescados += registros.length;
+      refrescados += r.guardados;
     }
-    return json({ ok: true, procesos: total, refrescados, desde, marca: maxFecha });
+    return json({ ok: true, procesos: total, refrescados, descartados, desde, marca: maxFecha });
   } catch (e) {
     return json({ error: (e as Error).message, total }, 502);
   }
