@@ -1,15 +1,15 @@
 "use client";
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { clienteNavegador } from "@/lib/supabase";
 
 function Formulario() {
-  const router = useRouter();
   const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   const [paso, setPaso] = useState<"correo" | "codigo">("correo");
   const [cargando, setCargando] = useState(false);
+  const [entrando, setEntrando] = useState(false);
   const [error, setError] = useState(params.get("error") === "enlace" ? "Ese enlace ya no es válido. Pide un código nuevo y usa siempre el correo más reciente." : "");
 
   async function enviar(e: React.FormEvent) {
@@ -28,15 +28,28 @@ function Formulario() {
     setPaso("codigo");
   }
 
+  // Navegación completa: garantiza que el servidor reciba las cookies de la sesión recién creada.
+  // (router.push + router.refresh podía cancelar la navegación y dejar la pantalla en /entrar.)
+  function irAlDestino() {
+    setEntrando(true);
+    window.location.replace(params.get("siguiente") === "planes" ? "/planes" : "/panel");
+  }
+
   async function verificar(e: React.FormEvent) {
     e.preventDefault();
+    if (cargando || entrando) return; // evita reenviar un código ya usado
     setCargando(true); setError("");
-    const { error } = await clienteNavegador().auth.verifyOtp({ email: email.trim().toLowerCase(), token: codigo.trim(), type: "email" });
-    setCargando(false);
-    if (error) { setError("El código no es válido o ya venció. Revisa que sea el del correo más reciente."); return; }
-    const siguiente = params.get("siguiente");
-    router.push(siguiente === "planes" ? "/planes" : "/panel");
-    router.refresh();
+    const supabase = clienteNavegador();
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: codigo.trim(), type: "email" });
+    if (error) {
+      // Si el código ya se usó pero la sesión quedó creada, entra igual
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) { irAlDestino(); return; }
+      setCargando(false);
+      setError("El código no es válido o ya venció. Revisa que sea el del correo más reciente.");
+      return;
+    }
+    irAlDestino();
   }
 
   return (
@@ -60,9 +73,11 @@ function Formulario() {
             <div>
               <label className="etiqueta" htmlFor="codigo">Código de acceso</label>
               <input id="codigo" inputMode="numeric" autoComplete="one-time-code" required className="campo text-center text-2xl tracking-[0.4em]"
-                value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="••••••" />
+                value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="••••••" disabled={entrando} />
             </div>
-            <button className="btn-primario w-full" disabled={cargando || codigo.length < 6}>{cargando ? "Verificando…" : "Entrar"}</button>
+            <button className="btn-primario w-full" disabled={cargando || entrando || codigo.length < 6}>
+              {entrando ? "Entrando a tu panel…" : cargando ? "Verificando…" : "Entrar"}
+            </button>
             <button type="button" onClick={() => { setPaso("correo"); setCodigo(""); setError(""); }} className="w-full text-sm text-slate-500 hover:text-slate-800">
               Usar otro correo o pedir un código nuevo
             </button>
