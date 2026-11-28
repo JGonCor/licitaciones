@@ -9,7 +9,18 @@ Alertas diarias por correo de procesos abiertos en SECOP II (Colombia).
   - `enviar-resumen`: cruza filtros y envía el resumen por Resend a las 7:00 a.m. Colombia.
   - `configurar-resend`: utilidades para el dominio de envío.
 - Las funciones validan el header `x-cron-secret` (guardado en `estado_sistema`, solo accesible con service role).
-- El esquema SQL vive en las migraciones del proyecto Supabase (`supabase db pull` para traerlas).
+- Migraciones nuevas en `supabase/migrations/` (las anteriores viven solo en el proyecto: `supabase db pull`).
+- Lógica compartida en `supabase/functions/_shared/` (filtros, mapeo SECOP, plantilla del correo): la usan las Edge Functions, el panel y las pruebas. Las reglas de filtro tienen espejo en SQL (`coincidencias_filtro`); si cambias una, cambia la otra.
+
+## Desarrollo
+- `npm run lint` · `npm test` (Vitest, casos reales en `tests/fixtures`) · `npm run build`
+- `node scripts/correo-ejemplo.ts salida.html` renderiza un correo de ejemplo con datos de prueba.
+
+## Despliegue de cambios en Supabase
+1. Aplicar migraciones: `supabase db push` (o pegarlas en orden en el SQL Editor).
+2. Desplegar funciones: `supabase functions deploy ingestar-secop enviar-resumen` (incluyen `_shared/`).
+3. La ingesta rellena sola los campos de cierre de procesos ya guardados (unos 3.000 por corrida).
+4. Revisar el correo de un usuario sin enviarlo: invocar `enviar-resumen` con `{"user_id": "...", "vista_previa": true}`.
 
 ## Variables (Vercel)
 Ver `.env.example`. Secretos de Edge Functions: `RESEND_API_KEY`, opcional `EMAIL_FROM`, `APP_URL`.
