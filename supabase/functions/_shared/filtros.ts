@@ -1,5 +1,5 @@
 // Lógica pura de filtrado de alertas (sin dependencias: corre en Deno, Next.js y Vitest).
-// Espejo de supabase/migrations/20261128180200_coincidencias_filtro_v2.sql.
+// Espejo de supabase/migrations/20261128191623_coincidencias_filtro_v2.sql.
 // Si cambias una regla aquí, cámbiala también en SQL.
 
 export const ZONA = "America/Bogota";
