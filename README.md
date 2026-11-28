@@ -25,7 +25,7 @@ Alertas diarias por correo de procesos abiertos en SECOP II (Colombia).
 - La ingesta no guarda procesos que ya llegan cerrados y borra los que cierran al refrescarse.
 - `limpiar_datos()` corre a diario (pg_cron `limpiar-procesos`, 3:30 UTC): borra procesos con cierre vencido hace más de 1 día, sin fecha y publicados hace más de 30 días, cerrados/adjudicados/con contratista, cualquier fila de más de 60 días, dedupe de más de 180 días e historial de pg_cron de más de 7 días.
 - Tras borrados masivos, `vacuum (full, analyze) public.procesos;` devuelve el espacio en disco.
-- Vercel: el proyecto no despliega solo al hacer push a `main` (el webhook de GitHub no está activo); se despliega desde el panel o con la CLI.
+- Vercel: el repositorio está conectado; cada push o PR fusionado en `main` despliega a producción automáticamente.
 4. Revisar el correo de un usuario sin enviarlo: invocar `enviar-resumen` con `{"user_id": "...", "vista_previa": true}`.
 
 ## Variables (Vercel)
