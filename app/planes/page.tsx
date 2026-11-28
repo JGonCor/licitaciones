@@ -32,7 +32,7 @@ export default function Planes() {
       try { mensaje = mensaje ?? (await (error as { context?: Response })?.context?.json())?.error; } catch { /* sin detalle */ }
       setError(mensaje ?? "No pudimos iniciar el pago. Intenta de nuevo."); setCargando(""); return;
     }
-    window.location.href = data.url;
+    window.location.assign(data.url);
   }
 
   return (
