@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CONTACTO } from "@/lib/contacto";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -24,8 +25,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         {children}
-        <footer className="mt-20 border-t border-slate-200 py-8 text-center text-xs text-slate-500">
-          Nexus Licitaciones · Datos abiertos de SECOP II (Colombia Compra Eficiente). No somos una entidad oficial.
+        <footer className="border-t border-slate-200 py-8 text-center text-xs text-slate-500">
+          <p>Nexus Licitaciones · Datos abiertos de SECOP II (Colombia Compra Eficiente). No somos una entidad oficial.</p>
+          <nav className="mt-3 flex flex-wrap justify-center gap-4">
+            <Link href="/planes" className="hover:text-slate-800">Planes</Link>
+            <Link href="/terminos" className="hover:text-slate-800">Términos</Link>
+            <Link href="/privacidad" className="hover:text-slate-800">Política de datos</Link>
+            <a href={`mailto:${CONTACTO.email}`} className="hover:text-slate-800">Contacto</a>
+          </nav>
         </footer>
       </body>
     </html>
