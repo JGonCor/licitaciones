@@ -2,7 +2,8 @@
 
 Alertas diarias por correo de procesos abiertos en SECOP II (Colombia).
 
-- **Web:** Next.js 16 en Vercel (`licitaciones.nexuslottery.site`) — landing, login por enlace mágico, panel de filtros con vista previa, planes.
+- **Web:** Next.js 16 en Vercel (`licitaciones.nexuslottery.site`) — landing con datos reales, login por enlace mágico, panel de filtros con vista previa, planes, términos y política de datos.
+- **Landing pública:** la RPC `explorar_publico(departamento, tipo)` (rol `anon`, solo columnas públicas de SECOP) alimenta las cifras, los ejemplos y la demo por región (`/api/explorar`, caché de 30 min en el CDN). Si la RPC falla, la página muestra su versión estática. Sus reglas de "abierto" copian las de `coincidencias_filtro`: si cambias unas, revisa las otras.
 - **Datos:** Supabase (`licitaciones`) con RLS. Tablas: `perfiles`, `filtros`, `procesos`, `envios`, `estado_sistema`.
 - **Motor:** Edge Functions en `supabase/functions`
   - `ingestar-secop`: trae procesos nuevos de datos.gov.co (dataset `p6dx-8zbt`) cada 2 h (pg_cron).
