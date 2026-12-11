@@ -10,6 +10,7 @@ Alertas diarias por correo de procesos abiertos en SECOP II (Colombia).
     Además, en cada corrida vuelve a pedir los procesos publicados en los últimos 30 días que aún reciben ofertas, porque SECOP sube muchos con días de retraso y con fecha de publicación anterior a la marca `ultima_fecha_ingesta`.
     Si el proceso más reciente tiene más de 48 h, envía un aviso por correo a los perfiles con `es_admin` (máximo uno al día, guardado en `estado_sistema.ultimo_aviso_fuente`).
   - `enviar-resumen`: cruza filtros y envía el resumen por Resend a las 7:00 a.m. Colombia.
+    A las 2:00 p.m. (pg_cron `enviar-urgentes-tarde`, 19:00 UTC) se invoca con `{"solo_urgentes": true}`: solo envía lo que cierra en menos de 24 h y aún no se había enviado.
   - `configurar-resend`: utilidades para el dominio de envío.
 - Las funciones validan el header `x-cron-secret` (guardado en `estado_sistema`, solo accesible con service role).
 - Migraciones nuevas en `supabase/migrations/` (las anteriores viven solo en el proyecto: `supabase db pull`).

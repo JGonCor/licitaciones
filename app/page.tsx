@@ -10,18 +10,18 @@ export const revalidate = 1800;
 
 const pasos = [
   { t: "Configura tus filtros", d: "Elige palabras clave, departamentos, tipo de contrato y rango de montos en dos minutos." },
-  { t: "Revisamos SECOP II por ti", d: "Cada 2 horas leemos los procesos nuevos publicados por entidades de todo el país." },
-  { t: "Recibe tu resumen a las 7 a.m.", d: "Solo los procesos abiertos que encajan contigo, con fecha de cierre y enlace directo a SECOP II." },
+  { t: "Revisamos SECOP II por ti", d: "Cada 2 horas leemos los datos abiertos de SECOP II, que Colombia Compra Eficiente actualiza una vez al día." },
+  { t: "Recibe tu resumen a las 7 a.m.", d: "Solo los procesos abiertos que encajan contigo, con fecha de cierre y enlace directo a SECOP II. Si aparece uno que cierra en menos de 24 horas, te escribimos también a las 2 p.m." },
 ];
 
 const preguntas = [
   {
     p: "¿Qué gano frente a buscar yo mismo en SECOP II?",
-    r: "Tiempo y oportunidades. Revisamos el portal cada 2 horas, filtramos por tus palabras clave, región y monto, y descartamos lo que ya cerró, ya fue adjudicado o es contratación directa. Cada mañana recibes solo lo que te sirve, ordenado por fecha de cierre, para que dediques tu tiempo a preparar ofertas.",
+    r: "Tiempo y oportunidades. Revisamos los datos abiertos de SECOP II cada 2 horas, filtramos por tus palabras clave, región y monto, y descartamos lo que ya cerró, ya fue adjudicado o es contratación directa. Cada mañana recibes solo lo que te sirve, ordenado por fecha de cierre, para que dediques tu tiempo a preparar ofertas.",
   },
   {
     p: "¿De dónde salen los datos?",
-    r: "De los datos abiertos oficiales de SECOP II que publica Colombia Compra Eficiente en datos.gov.co. No somos una entidad oficial: antes de presentar una oferta, revisa siempre los documentos del proceso en SECOP II con el enlace que te enviamos. Por ahora cubrimos SECOP II (no SECOP I ni la Tienda Virtual del Estado).",
+    r: "De los datos abiertos oficiales de SECOP II que publica Colombia Compra Eficiente en datos.gov.co. Colombia Compra Eficiente los actualiza una vez al día y a veces llegan con 1 o 2 días de retraso; cada proceso entra a tu resumen apenas aparece allí. No somos una entidad oficial: antes de presentar una oferta, revisa siempre los documentos del proceso en SECOP II con el enlace que te enviamos. Por ahora cubrimos SECOP II (no SECOP I ni la Tienda Virtual del Estado).",
   },
   {
     p: "¿Cómo funciona la prueba gratis?",
@@ -72,7 +72,7 @@ export default async function Inicio() {
         [datos.cierran_7d.toLocaleString("es-CO"), "cierran en los próximos 7 días"],
       ]
     : [
-        ["Cada 2 h", "revisamos los procesos nuevos de SECOP II"],
+        ["Cada 2 h", "revisamos los datos abiertos de SECOP II"],
         ["7 días", "de prueba gratis, sin tarjeta"],
         ["0 horas", "revisando el portal a mano"],
       ];
