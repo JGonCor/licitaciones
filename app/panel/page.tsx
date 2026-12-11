@@ -72,7 +72,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         <section className="lg:col-span-3">
           <div className="tarjeta">
             <h2 className="font-semibold">Vista previa: procesos abiertos para «{filtro?.nombre}»</h2>
-            <p className="mt-1 text-sm text-slate-600">Solo procesos que siguen recibiendo ofertas, ordenados por fecha de cierre (hora Bogotá). Te escribimos cada mañana a las 7:00 a.m. con los que aún no te hemos enviado.</p>
+            <p className="mt-1 text-sm text-slate-600">Solo procesos que siguen recibiendo ofertas, ordenados por fecha de cierre (hora Bogotá). Te escribimos cada mañana a las 7:00 a.m. con los que aún no te hemos enviado, y a las 2:00 p.m. si aparece uno que cierra en menos de 24 horas.</p>
             {vista.length === 0 ? (
               <p className="mt-6 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No hay coincidencias abiertas. Prueba con palabras clave más amplias o agrega departamentos.</p>
             ) : (

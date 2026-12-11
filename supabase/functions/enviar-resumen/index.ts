@@ -8,6 +8,8 @@ const FROM = Deno.env.get("EMAIL_FROM") ?? "Nexus Licitaciones <alertas@licitaci
 const APP_URL = Deno.env.get("APP_URL") ?? "https://licitaciones.nexuslottery.site";
 const MAX_POR_CORREO = 40;
 const CANDIDATOS_POR_ALERTA = 200;
+// Envío de la tarde (body {"solo_urgentes": true}): solo lo que cierra antes de estas horas y aún no se envió
+const HORAS_URGENTE_TARDE = 24;
 
 async function enviarCorreo(para: string, asunto: string, html: string) {
   const r = await fetch("https://api.resend.com/emails", {
@@ -26,6 +28,7 @@ Deno.serve(async (req) => {
   const soloUsuario: string | undefined = body.user_id;
   // vista_previa: devuelve el HTML sin enviar ni registrar (para revisar el correo de un usuario)
   const vistaPrevia = body.vista_previa === true;
+  const soloUrgentes = body.solo_urgentes === true;
   if (!RESEND_KEY && !vistaPrevia) return json({ error: "Falta RESEND_API_KEY" }, 500);
   const ahora = new Date();
 
@@ -61,15 +64,18 @@ Deno.serve(async (req) => {
         .eq("user_id", u.id).in("id_del_proceso", ids.slice(i, i + 300));
       for (const r of data ?? []) enviados.add(claveEnvio(r.filtro_id, r.id_del_proceso));
     }
-    const todos = armarCorreo(porAlerta, enviados, ahora);
+    const todos = armarCorreo(porAlerta, enviados, ahora)
+      .filter((i) => !soloUrgentes || (i.horas != null && i.horas < HORAS_URGENTE_TARDE));
 
-    if (!vistaPrevia) await db.from("perfiles").update({ ultimo_envio: ahora.toISOString() }).eq("id", u.id);
+    if (!vistaPrevia && !soloUrgentes) await db.from("perfiles").update({ ultimo_envio: ahora.toISOString() }).eq("id", u.id);
     if (todos.length === 0) { resultados.push({ email: u.email, enviados: 0 }); continue; }
 
     const dias = Math.ceil((new Date(u.prueba_hasta).getTime() - ahora.getTime()) / 864e5);
     const aviso = enPrueba ? `Tu prueba gratuita termina en ${dias} día${dias === 1 ? "" : "s"}. <a href="${APP_URL}/planes" style="color:#b45309">Activa tu plan</a> para no perder alertas.` : "";
     const lista = todos.slice(0, MAX_POR_CORREO);
-    const asunto = asuntoCorreo(lista, todos.length);
+    const asunto = soloUrgentes
+      ? `⚠️ ${todos.length} ${todos.length === 1 ? "licitación cierra" : "licitaciones cierran"} en menos de 24 h`
+      : asuntoCorreo(lista, todos.length);
     const html = plantillaCorreo({ nombre: u.nombre, items: lista, total: todos.length, avisoPlan: aviso, appUrl: APP_URL, ahora });
 
     if (vistaPrevia) { resultados.push({ email: u.email, asunto, html, procesos: todos.length }); continue; }
