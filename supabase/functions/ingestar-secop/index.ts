@@ -6,6 +6,10 @@ import { motivoCierre, type Proceso } from "../_shared/filtros.ts";
 const DATASET = "https://www.datos.gov.co/resource/p6dx-8zbt.json";
 const LOTE = 1000;
 const MAX_LOTES = 15;
+// Recuperación: SECOP sube procesos con días de retraso y con fecha de publicación anterior a la marca.
+// En cada corrida se vuelven a pedir los procesos que aún reciben ofertas publicados en los últimos VENTANA_DIAS días.
+const VENTANA_DIAS = 30;
+const MAX_LOTES_RECUPERACION = 10;
 // Refresco: vuelve a consultar procesos ya guardados para captar cierres, cancelaciones o adjudicaciones
 const LOTE_REFRESCO = 200;
 const MAX_REFRESCO = 15;
@@ -14,6 +18,11 @@ function aFechaSoda(valor: string): string {
   // Acepta "2026-11-13 10:00:00+00" o "2026-11-13T10:00:00.000" y devuelve "2026-11-13T10:00:00.000"
   const limpio = valor.replace(" ", "T");
   return limpio.length >= 23 ? limpio.slice(0, 23) : limpio.slice(0, 19);
+}
+
+/** Fecha en hora de Colombia sin zona, como la publica SECOP: "2026-12-11T00:15:00.000". */
+function horaColombia(d: Date): string {
+  return new Date(d.getTime() - 5 * 36e5).toISOString().slice(0, 23);
 }
 
 async function consultar(params: URLSearchParams): Promise<FilaSecop[]> {
@@ -47,6 +56,11 @@ async function guardar(db: ReturnType<typeof adminClient>, registros: ReturnType
   return { guardados: abiertos.length, descartados: cerrados.length };
 }
 
+async function contarProcesos(db: ReturnType<typeof adminClient>): Promise<number> {
+  const { count } = await db.from("procesos").select("id_del_proceso", { count: "exact", head: true });
+  return count ?? 0;
+}
+
 Deno.serve(async (req) => {
   const db = adminClient();
   if (!(await validarCron(req, db))) return json({ error: "no autorizado" }, 401);
@@ -56,6 +70,7 @@ Deno.serve(async (req) => {
   let maxFecha = desde;
   let total = 0;
   let descartados = 0;
+  const antes = await contarProcesos(db);
 
   try {
     // 1. Procesos nuevos
@@ -78,6 +93,24 @@ Deno.serve(async (req) => {
     if (maxFecha !== desde) {
       await db.from("estado_sistema").update({ valor: maxFecha, actualizado_en: new Date().toISOString() })
         .eq("clave", "ultima_fecha_ingesta");
+    }
+
+    // 1b. Recuperación de procesos que SECOP subió tarde (fecha de publicación anterior a la marca)
+    const ahoraCo = horaColombia(new Date());
+    const desdeVentana = horaColombia(new Date(Date.now() - VENTANA_DIAS * 864e5));
+    let recuperacion = 0;
+    for (let i = 0; i < MAX_LOTES_RECUPERACION; i++) {
+      const filas = await consultar(new URLSearchParams({
+        "$where": `fecha_de_publicacion_del > '${desdeVentana}' AND fecha_de_recepcion_de > '${ahoraCo}'`,
+        "$order": ":id",
+        "$limit": String(LOTE),
+        "$offset": String(i * LOTE),
+      }));
+      if (filas.length === 0) break;
+      const r = await guardar(db, unicos(filas));
+      recuperacion += r.guardados;
+      descartados += r.descartados;
+      if (filas.length < LOTE) break;
     }
 
     // 2. Refresco: primero los que aún no cierran, luego los guardados antes de tener los campos de cierre
@@ -104,7 +137,11 @@ Deno.serve(async (req) => {
       }
       refrescados += r.guardados;
     }
-    return json({ ok: true, procesos: total, refrescados, descartados, desde, marca: maxFecha });
+    const despues = await contarProcesos(db);
+    return json({
+      ok: true, procesos: total, recuperacion, refrescados, descartados, desde, marca: maxFecha,
+      filas_antes: antes, filas_despues: despues,
+    });
   } catch (e) {
     return json({ error: (e as Error).message, total }, 502);
   }
