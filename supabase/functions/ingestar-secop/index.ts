@@ -13,6 +13,10 @@ const MAX_LOTES_RECUPERACION = 10;
 // Refresco: vuelve a consultar procesos ya guardados para captar cierres, cancelaciones o adjudicaciones
 const LOTE_REFRESCO = 200;
 const MAX_REFRESCO = 15;
+// Aviso al administrador si SECOP lleva este tiempo sin publicar procesos nuevos (máximo uno al día)
+const HORAS_SIN_DATOS = 48;
+const RESEND_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+const FROM = Deno.env.get("EMAIL_FROM") ?? "Nexus Licitaciones <alertas@licitaciones.nexuslottery.site>";
 
 function aFechaSoda(valor: string): string {
   // Acepta "2026-11-13 10:00:00+00" o "2026-11-13T10:00:00.000" y devuelve "2026-11-13T10:00:00.000"
@@ -59,6 +63,40 @@ async function guardar(db: ReturnType<typeof adminClient>, registros: ReturnType
 async function contarProcesos(db: ReturnType<typeof adminClient>): Promise<number> {
   const { count } = await db.from("procesos").select("id_del_proceso", { count: "exact", head: true });
   return count ?? 0;
+}
+
+/**
+ * Si el proceso publicado más reciente tiene más de HORAS_SIN_DATOS, envía un correo a los administradores.
+ * Guarda la hora del último aviso en estado_sistema (clave ultimo_aviso_fuente) para no repetirlo en 24 h.
+ */
+async function avisarFuenteDetenida(db: ReturnType<typeof adminClient>, marca: string): Promise<string> {
+  const ultima = new Date(`${marca.replace(" ", "T")}-05:00`);
+  const horas = (Date.now() - ultima.getTime()) / 36e5;
+  if (!Number.isFinite(horas) || horas < HORAS_SIN_DATOS) return "fuente al día";
+  const { data: previo } = await db.from("estado_sistema").select("valor").eq("clave", "ultimo_aviso_fuente").maybeSingle();
+  if (previo?.valor && Date.now() - new Date(previo.valor).getTime() < 24 * 36e5) return "ya avisado hoy";
+  if (!RESEND_KEY) return "falta RESEND_API_KEY";
+  const { data: admins } = await db.from("perfiles").select("email").eq("es_admin", true);
+  const para = (admins ?? []).map((a) => a.email as string).filter(Boolean);
+  if (para.length === 0) return "sin administradores";
+
+  const dias = Math.floor(horas / 24);
+  const fecha = new Intl.DateTimeFormat("es-CO", {
+    weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Bogota",
+  }).format(ultima);
+  const html = `<div style="font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;color:#111827;line-height:1.5">
+    <p><b>SECOP no ha publicado procesos nuevos en ${dias} días.</b></p>
+    <p>El proceso más reciente en los datos abiertos (dataset p6dx-8zbt) se publicó el ${fecha} (hora Bogotá).
+    La ingesta sigue corriendo cada 2 horas; las alertas a tus clientes se reanudan solas cuando SECOP publique.</p>
+    <p style="color:#6b7280;font-size:13px">Este aviso se repite como máximo una vez al día mientras dure el atraso.</p></div>`;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: FROM, to: para, subject: `SECOP lleva ${dias} días sin procesos nuevos`, html }),
+  });
+  if (!r.ok) return `error al avisar: ${r.status}`;
+  await db.from("estado_sistema").upsert({ clave: "ultimo_aviso_fuente", valor: new Date().toISOString(), actualizado_en: new Date().toISOString() });
+  return `avisado (${dias} días sin datos)`;
 }
 
 Deno.serve(async (req) => {
@@ -138,9 +176,10 @@ Deno.serve(async (req) => {
       refrescados += r.guardados;
     }
     const despues = await contarProcesos(db);
+    const aviso = await avisarFuenteDetenida(db, maxFecha).catch((e) => `error al avisar: ${(e as Error).message}`);
     return json({
       ok: true, procesos: total, recuperacion, refrescados, descartados, desde, marca: maxFecha,
-      filas_antes: antes, filas_despues: despues,
+      filas_antes: antes, filas_despues: despues, aviso,
     });
   } catch (e) {
     return json({ error: (e as Error).message, total }, 502);
