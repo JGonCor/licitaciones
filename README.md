@@ -8,6 +8,7 @@ Alertas diarias por correo de procesos abiertos en SECOP II (Colombia).
 - **Motor:** Edge Functions en `supabase/functions`
   - `ingestar-secop`: trae procesos nuevos de datos.gov.co (dataset `p6dx-8zbt`) cada 2 h (pg_cron).
     Además, en cada corrida vuelve a pedir los procesos publicados en los últimos 30 días que aún reciben ofertas, porque SECOP sube muchos con días de retraso y con fecha de publicación anterior a la marca `ultima_fecha_ingesta`.
+    Si el proceso más reciente tiene más de 48 h, envía un aviso por correo a los perfiles con `es_admin` (máximo uno al día, guardado en `estado_sistema.ultimo_aviso_fuente`).
   - `enviar-resumen`: cruza filtros y envía el resumen por Resend a las 7:00 a.m. Colombia.
   - `configurar-resend`: utilidades para el dominio de envío.
 - Las funciones validan el header `x-cron-secret` (guardado en `estado_sistema`, solo accesible con service role).
