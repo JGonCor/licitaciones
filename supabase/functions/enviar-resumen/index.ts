@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json, validarCron } from "./auth.ts";
 import { armarCorreo, claveEnvio, limiteAlertas, type Filtro, type Proceso } from "../_shared/filtros.ts";
 import { asuntoCorreo, plantillaCorreo } from "../_shared/correo.ts";
+import { asuntoAviso, avisoPendiente, lineaAviso, plantillaAviso, type Aviso } from "../_shared/avisos.ts";
 
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM = Deno.env.get("EMAIL_FROM") ?? "Nexus Licitaciones <alertas@licitaciones.nexuslottery.site>";
@@ -32,16 +33,32 @@ Deno.serve(async (req) => {
   if (!RESEND_KEY && !vistaPrevia) return json({ error: "Falta RESEND_API_KEY" }, 500);
   const ahora = new Date();
 
-  let q = db.from("perfiles").select("id,email,nombre,plan,prueba_hasta,plan_hasta").eq("activo", true);
+  let q = db.from("perfiles").select("id,email,nombre,plan,prueba_hasta,plan_hasta,aviso_plan_clave").eq("activo", true);
   if (soloUsuario) q = q.eq("id", soloUsuario);
   const { data: perfiles, error } = await q;
   if (error) return json({ error: error.message }, 500);
 
   const resultados: unknown[] = [];
+
+  // Correo propio del aviso de plan (fin de prueba o vencimiento) y registro para no repetirlo
+  async function enviarAviso(u: { id: string; email: string; nombre: string | null }, aviso: Aviso) {
+    const asunto = asuntoAviso(aviso);
+    const html = plantillaAviso(aviso, u.nombre, APP_URL);
+    if (vistaPrevia) return { email: u.email, aviso: aviso.tipo, asunto, html };
+    const r = await enviarCorreo(u.email, asunto, html);
+    if (r.ok) await db.from("perfiles").update({ aviso_plan_clave: aviso.clave }).eq("id", u.id);
+    return { email: u.email, aviso: aviso.tipo, ok: r.ok, detalle: r.detalle || undefined };
+  }
+
   for (const u of perfiles ?? []) {
     const enPrueba = u.plan === "prueba" && new Date(u.prueba_hasta) > ahora;
     const pagado = (u.plan === "basico" || u.plan === "pro") && u.plan_hasta && new Date(u.plan_hasta) > ahora;
-    if (!enPrueba && !pagado) continue;
+    // Los avisos de plan salen solo en el envío de la mañana, no en el de urgentes de la tarde
+    const aviso = soloUrgentes ? null : avisoPendiente(u, ahora);
+    if (!enPrueba && !pagado) {
+      if (aviso) resultados.push(await enviarAviso(u, aviso));
+      continue;
+    }
 
     // Solo las alertas que permite su plan (las más antiguas primero)
     const { data: filtros } = await db.from("filtros").select("*").eq("user_id", u.id).eq("activo", true)
@@ -68,19 +85,25 @@ Deno.serve(async (req) => {
       .filter((i) => !soloUrgentes || (i.horas != null && i.horas < HORAS_URGENTE_TARDE));
 
     if (!vistaPrevia && !soloUrgentes) await db.from("perfiles").update({ ultimo_envio: ahora.toISOString() }).eq("id", u.id);
-    if (todos.length === 0) { resultados.push({ email: u.email, enviados: 0 }); continue; }
+    if (todos.length === 0) {
+      // Sin licitaciones hoy: el aviso de plan sale en un correo propio para que no se pierda
+      resultados.push(aviso ? await enviarAviso(u, aviso) : { email: u.email, enviados: 0 });
+      continue;
+    }
 
     const dias = Math.ceil((new Date(u.prueba_hasta).getTime() - ahora.getTime()) / 864e5);
-    const aviso = enPrueba ? `Tu prueba gratuita termina en ${dias} día${dias === 1 ? "" : "s"}. <a href="${APP_URL}/planes" style="color:#b45309">Activa tu plan</a> para no perder alertas.` : "";
+    const avisoPie = aviso ? lineaAviso(aviso, APP_URL)
+      : enPrueba ? `Tu prueba gratuita termina en ${dias} día${dias === 1 ? "" : "s"}. <a href="${APP_URL}/planes" style="color:#b45309">Activa tu plan</a> para no perder alertas.` : "";
     const lista = todos.slice(0, MAX_POR_CORREO);
     const asunto = soloUrgentes
       ? `⚠️ ${todos.length} ${todos.length === 1 ? "licitación cierra" : "licitaciones cierran"} en menos de 24 h`
       : asuntoCorreo(lista, todos.length);
-    const html = plantillaCorreo({ nombre: u.nombre, items: lista, total: todos.length, avisoPlan: aviso, appUrl: APP_URL, ahora });
+    const html = plantillaCorreo({ nombre: u.nombre, items: lista, total: todos.length, avisoPlan: avisoPie, appUrl: APP_URL, ahora });
 
-    if (vistaPrevia) { resultados.push({ email: u.email, asunto, html, procesos: todos.length }); continue; }
+    if (vistaPrevia) { resultados.push({ email: u.email, asunto, html, procesos: todos.length, aviso: aviso?.tipo }); continue; }
 
     const r = await enviarCorreo(u.email, asunto, html);
+    if (r.ok && aviso) await db.from("perfiles").update({ aviso_plan_clave: aviso.clave }).eq("id", u.id);
     const { data: envio } = await db.from("envios").insert({
       user_id: u.id, cantidad: todos.length, procesos: lista.map((i) => i.proceso.id_del_proceso),
       estado: r.ok ? "enviado" : "error", detalle: r.detalle || null,
