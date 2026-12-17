@@ -45,11 +45,22 @@ Deno.serve(async (req) => {
   // Un evento del sandbox solo puede activar pagos marcados como prueba, y viceversa
   if (pago.prueba !== (ambiente === "test")) return new Response("ambiente no coincide", { status: 400 });
 
+  // Si la base falla, se responde 500 para que Wompi reintente (a los 30 min, 3 h y 24 h).
+  // activar_pago es idempotente: si el pago ya quedó aprobado, el reintento no suma días otra vez.
   if (t.status === "APPROVED" && Number(t.amount_in_cents) === Number(pago.monto_centavos)) {
-    await db.rpc("activar_pago", { p_referencia: t.reference, p_wompi_id: t.id, p_metodo: t.payment_method_type ?? null });
+    const { error } = await db.rpc("activar_pago", { p_referencia: t.reference, p_wompi_id: t.id, p_metodo: t.payment_method_type ?? null });
+    if (error) {
+      console.error(JSON.stringify({ activar_pago: "error", referencia: t.reference, detalle: error.message }));
+      return new Response("error al activar", { status: 500 });
+    }
   } else {
-    await db.from("pagos").update({ estado: t.status, wompi_id: t.id, metodo: t.payment_method_type ?? null, actualizado_en: new Date().toISOString() })
+    if (t.status === "APPROVED") console.error(JSON.stringify({ monto: "no coincide", referencia: t.reference, recibido: t.amount_in_cents, esperado: pago.monto_centavos }));
+    const { error } = await db.from("pagos").update({ estado: t.status, wompi_id: t.id, metodo: t.payment_method_type ?? null, actualizado_en: new Date().toISOString() })
       .eq("referencia", t.reference).neq("estado", "APPROVED");
+    if (error) {
+      console.error(JSON.stringify({ actualizar_pago: "error", referencia: t.reference, detalle: error.message }));
+      return new Response("error al guardar", { status: 500 });
+    }
   }
   return new Response("ok");
 });
