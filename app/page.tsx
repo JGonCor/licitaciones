@@ -1,17 +1,22 @@
+import Image from "next/image";
 import Link from "next/link";
 import { PLANES, cop } from "@/lib/catalogos";
 import { CONTACTO, enlaceWhatsApp } from "@/lib/contacto";
 import { lugar, montoCorto, restante, tituloLegible, type ProcesoPublico } from "@/lib/formato";
 import { explorarPublico } from "@/lib/publico";
 import Explorador from "./Explorador";
+import HeroFondo from "./HeroFondo";
+import paso1 from "@/public/media/paso-1.webp";
+import paso2 from "@/public/media/paso-2.webp";
+import paso3 from "@/public/media/paso-3.webp";
 
 // Cifras y procesos reales: la página se regenera como máximo cada 30 minutos.
 export const revalidate = 1800;
 
 const pasos = [
-  { t: "Configura tus filtros", d: "Elige palabras clave, departamentos, tipo de contrato y rango de montos en dos minutos." },
-  { t: "Revisamos SECOP II por ti", d: "Cada 2 horas leemos los datos abiertos de SECOP II, que Colombia Compra Eficiente actualiza una vez al día." },
-  { t: "Recibe tu resumen a las 7 a.m.", d: "Solo los procesos abiertos que encajan contigo, con fecha de cierre y enlace directo a SECOP II. Si aparece uno que cierra en menos de 24 horas, te escribimos también a las 2 p.m." },
+  { img: paso1, alt: "Portátil con filtros de búsqueda y un mapa de Colombia", t: "Configura tus filtros", d: "Elige palabras clave, departamentos, tipo de contrato y rango de montos en dos minutos." },
+  { img: paso2, alt: "Lupa revisando documentos de contratación que pasan por un filtro", t: "Revisamos SECOP II por ti", d: "Cada 2 horas leemos los datos abiertos de SECOP II, que Colombia Compra Eficiente actualiza una vez al día." },
+  { img: paso3, alt: "Celular y correo con oportunidades al amanecer junto a una taza de café", t: "Recibe tu resumen a las 7 a.m.", d: "Solo los procesos abiertos que encajan contigo, con fecha de cierre y enlace directo a SECOP II. Si aparece uno que cierra en menos de 24 horas, te escribimos también a las 2 p.m." },
 ];
 
 const preguntas = [
@@ -79,20 +84,21 @@ export default async function Inicio() {
 
   return (
     <main>
-      <section className="bg-slate-900 text-white">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-2 md:items-center">
+      <section className="relative overflow-hidden bg-slate-900 text-white">
+        <HeroFondo />
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-2 md:items-center md:py-28">
           <div>
             <p className="mb-4 inline-block rounded-full bg-teal-400/10 px-3 py-1 text-xs font-semibold tracking-wider text-teal-300">ALERTAS DE CONTRATACIÓN PÚBLICA · COLOMBIA</p>
             <h1 className="text-4xl font-bold leading-tight md:text-5xl">Las licitaciones que tu empresa puede ganar, cada mañana en tu correo.</h1>
             <p className="mt-5 text-lg text-slate-300">Nexus Licitaciones filtra SECOP II por tu sector, región y presupuesto. Deja de buscar y dedica tu tiempo a preparar ofertas.</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/entrar" className="btn-acento">Probar 7 días gratis</Link>
-              <a href="#explorar" className="btn border border-slate-600 text-white hover:bg-slate-800">Ver procesos de hoy</a>
+              <a href="#explorar" className="btn border border-white/30 bg-white/5 text-white backdrop-blur hover:bg-white/15">Ver procesos de hoy</a>
             </div>
             <p className="mt-4 text-sm text-slate-400">Sin tarjeta · Sin cobros automáticos · Datos oficiales de SECOP II</p>
           </div>
           {/* En celular se oculta: la demo de abajo muestra los mismos procesos */}
-          <div className="hidden rounded-2xl border border-slate-700 bg-slate-800/60 p-5 shadow-2xl md:block">
+          <div className="hidden rounded-2xl border border-white/10 bg-slate-900/60 p-5 shadow-2xl backdrop-blur-md md:block">
             <p className="text-xs font-semibold tracking-wider text-teal-300">
               {datos ? "PUBLICADOS EN SECOP II · ABIERTOS HOY" : "NEXUS LICITACIONES · RESUMEN DIARIO (EJEMPLO)"}
             </p>
@@ -145,10 +151,13 @@ export default async function Inicio() {
         <h2 className="text-2xl font-bold">Cómo funciona</h2>
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {pasos.map((p, i) => (
-            <div key={p.t} className="tarjeta">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-slate-900 text-sm font-bold text-teal-300">{i + 1}</span>
-              <h3 className="mt-4 font-semibold">{p.t}</h3>
-              <p className="mt-1 text-sm text-slate-600">{p.d}</p>
+            <div key={p.t} className="tarjeta overflow-hidden p-0">
+              <Image src={p.img} alt={p.alt} unoptimized placeholder="blur" className="aspect-4/3 w-full border-b border-slate-100 object-cover" />
+              <div className="p-6">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-slate-900 text-sm font-bold text-teal-300">{i + 1}</span>
+                <h3 className="mt-4 font-semibold">{p.t}</h3>
+                <p className="mt-1 text-sm text-slate-600">{p.d}</p>
+              </div>
             </div>
           ))}
         </div>
